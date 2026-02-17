@@ -1,0 +1,55 @@
+(StartDate as date, EndDate as date, FiscalStartMonth as number) as table =>
+let
+    // Create continuous date list
+    DateList =
+        List.Dates(
+            StartDate,
+            Duration.Days(EndDate - StartDate) + 1,
+            #duration(1,0,0,0)
+        ),
+
+    // Convert list to table
+    DateTable =
+        Table.FromList(DateList, Splitter.SplitByNothing(), {"Date"}),
+
+    // Add Calendar Columns
+    AddYear =
+        Table.AddColumn(DateTable, "Year", each Date.Year([Date]), Int64.Type),
+
+    AddMonthNumber =
+        Table.AddColumn(AddYear, "Month Number", each Date.Month([Date]), Int64.Type),
+
+    AddMonthName =
+        Table.AddColumn(AddMonthNumber, "Month Name", each Date.MonthName([Date]), type text),
+
+    AddQuarter =
+        Table.AddColumn(AddMonthName, "Quarter", each "Q" & Number.ToText(Date.QuarterOfYear([Date])), type text),
+
+    AddWeekdayNumber =
+        Table.AddColumn(AddQuarter, "Weekday Number", each Date.DayOfWeek([Date], Day.Monday) + 1, Int64.Type),
+
+    AddWeekdayName =
+        Table.AddColumn(AddWeekdayNumber, "Weekday Name", each Date.DayOfWeekName([Date]), type text),
+
+    // Fiscal Year
+    AddFiscalYear =
+        Table.AddColumn(AddWeekdayName, "Fiscal Year", each
+            if Date.Month([Date]) >= FiscalStartMonth
+            then Date.Year([Date]) + 1
+            else Date.Year([Date]),
+            Int64.Type
+        ),
+
+    // Fiscal Quarter
+    AddFiscalQuarter =
+        Table.AddColumn(AddFiscalYear, "Fiscal Quarter", each
+            let
+                MonthOffset = Date.Month([Date]) - FiscalStartMonth,
+                AdjustedMonth = if MonthOffset < 0 then MonthOffset + 12 else MonthOffset
+            in
+                "FQ" & Number.ToText(Number.RoundDown(AdjustedMonth / 3) + 1),
+            type text
+        )
+
+in
+    AddFiscalQuarter
